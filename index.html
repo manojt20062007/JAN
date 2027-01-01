@@ -149,28 +149,51 @@
       display: flex;
     }
 
-    .sound-prompt {
+    .start-overlay {
       position: fixed;
-      right: 18px;
-      bottom: 18px;
-      padding: 6px 12px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.1);
-      backdrop-filter: blur(6px);
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      color: rgba(255, 255, 255, 0.85);
-      font-size: 11px;
-      letter-spacing: 0.06em;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000;
+      z-index: 30;
       cursor: pointer;
-      z-index: 12;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.35s ease;
+      transition: opacity 0.55s ease;
     }
 
-    .sound-prompt.visible {
-      opacity: 1;
-      pointer-events: auto;
+    .start-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .start-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 13px 26px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      color: #fff;
+      font: inherit;
+      font-size: 13px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 0 28px rgba(255, 255, 255, 0.08);
+      animation: pulseGlow 2.4s ease-in-out infinite;
+      transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .start-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.6);
+      transform: scale(1.04);
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 22px rgba(255, 255, 255, 0.08); }
+      50% { box-shadow: 0 0 38px rgba(255, 255, 255, 0.22); }
     }
   </style>
 </head>
@@ -178,7 +201,9 @@
 <body>
   <canvas id="scene"></canvas>
   <audio id="bgMusic" src="music.mp3" preload="auto" loop playsinline></audio>
-  <button class="sound-prompt" id="soundPrompt" aria-label="Play music">♪ tap for sound</button>
+  <div class="start-overlay" id="startOverlay">
+    <button class="start-btn" id="startBtn" type="button">▶ Tap to open</button>
+  </div>
 
   <div class="hint hidden" id="hint">H hides UI · Scroll to zoom · Drag to pan · R replays</div>
 
@@ -224,41 +249,40 @@
     const statusEl = document.getElementById('status');
     const dropOverlay = document.getElementById('dropOverlay');
     const bgMusic = document.getElementById('bgMusic');
-    const soundPrompt = document.getElementById('soundPrompt');
+    const startOverlay = document.getElementById('startOverlay');
+    const startBtn = document.getElementById('startBtn');
 
+    let started = false;
     let musicAvailable = false;
     bgMusic.volume = 0.75;
     bgMusic.addEventListener('canplay', () => { musicAvailable = true; });
-    bgMusic.addEventListener('error', () => {
-      musicAvailable = false;
-      soundPrompt.classList.remove('visible');
-    });
+    bgMusic.addEventListener('error', () => { musicAvailable = false; });
 
     function tryPlayMusic(restart = false) {
       if (restart) {
         try { bgMusic.currentTime = 0; } catch {}
       }
       const p = bgMusic.play();
-      if (p && typeof p.then === 'function') {
-        p.then(() => {
-          soundPrompt.classList.remove('visible');
-        }).catch(() => {
-          if (musicAvailable) soundPrompt.classList.add('visible');
-        });
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {});
       }
     }
 
-    const unlockAudio = () => {
-      if (musicAvailable && bgMusic.paused) {
-        tryPlayMusic(false);
-      }
-      soundPrompt.classList.remove('visible');
-    };
-    soundPrompt.addEventListener('click', (e) => {
+    function startExperience() {
+      if (started) return;
+      started = true;
+      startOverlay.classList.add('hidden');
+      tryPlayMusic(true);
+      state.reelZoom = true;
+      zoomBtn.classList.add('active');
+      state.animStart = performance.now();
+    }
+
+    startOverlay.addEventListener('click', startExperience);
+    startBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      tryPlayMusic(false);
+      startExperience();
     });
-    window.addEventListener('pointerdown', unlockAudio);
 
     const DEFAULT_IMAGE = 'friend.jpg';
     const DIGITS_BINARY = '10';
@@ -605,6 +629,14 @@
     }
 
     function render(now) {
+      if (!started) {
+        ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, state.width, state.height);
+        requestAnimationFrame(render);
+        return;
+      }
+
       const elapsed = (now - state.animStart) / 1000;
 
       ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
@@ -806,6 +838,10 @@
     // Keyboard shortcuts: H hides UI, R replays
     window.addEventListener('keydown', (e) => {
       const k = e.key.toLowerCase();
+      if (!started && (k === 'enter' || k === ' ')) {
+        startExperience();
+        return;
+      }
       if (k === 'h') {
         controlsEl.classList.toggle('hidden');
         hintEl.classList.toggle('hidden');
@@ -861,7 +897,6 @@
 
     resize();
     loadDefaultImage();
-    tryPlayMusic(false);
     requestAnimationFrame(render);
   </script>
 </body>
