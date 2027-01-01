@@ -148,11 +148,37 @@
     .drop-overlay.visible {
       display: flex;
     }
+
+    .sound-prompt {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: rgba(255, 255, 255, 0.85);
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      z-index: 12;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+    }
+
+    .sound-prompt.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
   </style>
 </head>
 
 <body>
   <canvas id="scene"></canvas>
+  <audio id="bgMusic" src="music.mp3" preload="auto" loop playsinline></audio>
+  <button class="sound-prompt" id="soundPrompt" aria-label="Play music">♪ tap for sound</button>
 
   <div class="hint hidden" id="hint">H hides UI · Scroll to zoom · Drag to pan · R replays</div>
 
@@ -197,6 +223,42 @@
     const hintEl = document.getElementById('hint');
     const statusEl = document.getElementById('status');
     const dropOverlay = document.getElementById('dropOverlay');
+    const bgMusic = document.getElementById('bgMusic');
+    const soundPrompt = document.getElementById('soundPrompt');
+
+    let musicAvailable = false;
+    bgMusic.volume = 0.75;
+    bgMusic.addEventListener('canplay', () => { musicAvailable = true; });
+    bgMusic.addEventListener('error', () => {
+      musicAvailable = false;
+      soundPrompt.classList.remove('visible');
+    });
+
+    function tryPlayMusic(restart = false) {
+      if (restart) {
+        try { bgMusic.currentTime = 0; } catch {}
+      }
+      const p = bgMusic.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          soundPrompt.classList.remove('visible');
+        }).catch(() => {
+          if (musicAvailable) soundPrompt.classList.add('visible');
+        });
+      }
+    }
+
+    const unlockAudio = () => {
+      if (musicAvailable && bgMusic.paused) {
+        tryPlayMusic(false);
+      }
+      soundPrompt.classList.remove('visible');
+    };
+    soundPrompt.addEventListener('click', (e) => {
+      e.stopPropagation();
+      tryPlayMusic(false);
+    });
+    window.addEventListener('pointerdown', unlockAudio);
 
     const DEFAULT_IMAGE = 'friend.jpg';
     const DIGITS_BINARY = '10';
@@ -703,6 +765,7 @@
     replayBtn.addEventListener('click', () => {
       state.reelZoom = true;
       zoomBtn.classList.add('active');
+      tryPlayMusic(true);
       buildParticles();
     });
     modeBtn.addEventListener('click', () => {
@@ -749,6 +812,7 @@
       } else if (k === 'r') {
         state.reelZoom = true;
         zoomBtn.classList.add('active');
+        tryPlayMusic(true);
         buildParticles();
       }
     });
@@ -797,6 +861,7 @@
 
     resize();
     loadDefaultImage();
+    tryPlayMusic(false);
     requestAnimationFrame(render);
   </script>
 </body>
