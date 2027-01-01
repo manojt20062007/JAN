@@ -153,47 +153,131 @@
       position: fixed;
       inset: 0;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
-      background: #000;
+      gap: 26px;
+      background: transparent;
       z-index: 30;
       cursor: pointer;
-      transition: opacity 0.55s ease;
+      transition: opacity 0.75s cubic-bezier(0.22, 1, 0.36, 1), transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .start-overlay.hidden {
       opacity: 0;
+      transform: scale(1.18);
       pointer-events: none;
     }
 
-    .start-btn {
+    .portal-wrap {
+      position: relative;
+      width: 148px;
+      height: 148px;
       display: flex;
       align-items: center;
-      gap: 10px;
-      padding: 13px 26px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.28);
+      justify-content: center;
+    }
+
+    .ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      pointer-events: none;
+    }
+
+    .ring-outer {
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-top-color: rgba(255, 255, 255, 0.75);
+      border-bottom-color: rgba(255, 255, 255, 0.35);
+      animation: spinSlow 9s linear infinite;
+    }
+
+    .ring-mid {
+      inset: 14px;
+      border: 1px dashed rgba(255, 255, 255, 0.28);
+      animation: spinReverse 14s linear infinite;
+    }
+
+    .ring-pulse {
+      inset: 24px;
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      animation: radarPulse 2.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+    }
+
+    .ring-pulse.delay {
+      animation-delay: 1.4s;
+    }
+
+    .start-btn {
+      position: relative;
+      z-index: 2;
+      width: 78px;
+      height: 78px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.04) 68%);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.45);
       color: #fff;
-      font: inherit;
-      font-size: 13px;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      padding-left: 4px;
       cursor: pointer;
-      box-shadow: 0 0 28px rgba(255, 255, 255, 0.08);
-      animation: pulseGlow 2.4s ease-in-out infinite;
-      transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+      box-shadow: 0 0 36px rgba(255, 255, 255, 0.14), inset 0 0 18px rgba(255, 255, 255, 0.08);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease;
     }
 
-    .start-btn:hover {
-      background: rgba(255, 255, 255, 0.14);
-      border-color: rgba(255, 255, 255, 0.6);
-      transform: scale(1.04);
+    .portal-wrap:hover .start-btn {
+      transform: scale(1.09);
+      border-color: rgba(255, 255, 255, 0.9);
+      box-shadow: 0 0 54px rgba(255, 255, 255, 0.28), inset 0 0 22px rgba(255, 255, 255, 0.14);
     }
 
-    @keyframes pulseGlow {
-      0%, 100% { box-shadow: 0 0 22px rgba(255, 255, 255, 0.08); }
-      50% { box-shadow: 0 0 38px rgba(255, 255, 255, 0.22); }
+    .intro-text {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      text-align: center;
+      pointer-events: none;
+    }
+
+    .intro-title {
+      font-size: 13px;
+      letter-spacing: 0.34em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.92);
+      text-shadow: 0 0 16px rgba(255, 255, 255, 0.25);
+      min-height: 1.2em;
+    }
+
+    .intro-sub {
+      font-size: 10px;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.45);
+      animation: softBlink 2.8s ease-in-out infinite;
+    }
+
+    @keyframes spinSlow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    @keyframes spinReverse {
+      from { transform: rotate(360deg); }
+      to { transform: rotate(0deg); }
+    }
+
+    @keyframes radarPulse {
+      0% { transform: scale(0.86); opacity: 0.7; }
+      100% { transform: scale(1.95); opacity: 0; }
+    }
+
+    @keyframes softBlink {
+      0%, 100% { opacity: 0.32; }
+      50% { opacity: 0.78; }
     }
   </style>
 </head>
@@ -202,7 +286,17 @@
   <canvas id="scene"></canvas>
   <audio id="bgMusic" src="music.mp3" preload="auto" loop playsinline></audio>
   <div class="start-overlay" id="startOverlay">
-    <button class="start-btn" id="startBtn" type="button">▶ Tap to open</button>
+    <div class="portal-wrap">
+      <div class="ring ring-pulse"></div>
+      <div class="ring ring-pulse delay"></div>
+      <div class="ring ring-outer"></div>
+      <div class="ring ring-mid"></div>
+      <button class="start-btn" id="startBtn" type="button" aria-label="Open experience">▶</button>
+    </div>
+    <div class="intro-text">
+      <div class="intro-title" id="introTitle">01001100 01001111 01010110</div>
+      <div class="intro-sub">tap anywhere to unlock</div>
+    </div>
   </div>
 
   <div class="hint hidden" id="hint">H hides UI · Scroll to zoom · Drag to pan · R replays</div>
@@ -251,6 +345,47 @@
     const bgMusic = document.getElementById('bgMusic');
     const startOverlay = document.getElementById('startOverlay');
     const startBtn = document.getElementById('startBtn');
+    const introTitle = document.getElementById('introTitle');
+
+    // Ambient depth-of-field 0/1 starfield + subtle parallax on the opening screen
+    const introPointer = { x: 0, y: 0 };
+    const introStars = Array.from({ length: 130 }, (_, i) => ({
+      x: Math.random(),
+      y: Math.random(),
+      depth: 0.25 + Math.random() * 0.95,
+      vy: 0.015 + Math.random() * 0.045,
+      size: 9 + Math.random() * 14,
+      char: i % 2 === 0 ? '0' : '1',
+      alpha: 0.08 + Math.random() * 0.36
+    }));
+
+    window.addEventListener('pointermove', (e) => {
+      introPointer.x = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
+      introPointer.y = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
+    });
+
+    // Binary decode text animation: scrambles 0/1 -> "MADE FOR YOU"
+    const TARGET_TEXT = 'MADE FOR YOU';
+    let decodeFrame = 0;
+    const decodeTimer = setInterval(() => {
+      decodeFrame += 0.45;
+      let out = '';
+      for (let i = 0; i < TARGET_TEXT.length; i++) {
+        if (TARGET_TEXT[i] === ' ') {
+          out += ' ';
+        } else if (i < decodeFrame) {
+          out += TARGET_TEXT[i];
+        } else {
+          out += Math.random() > 0.5 ? '1' : '0';
+        }
+      }
+      if (introTitle) introTitle.textContent = out;
+      if (decodeFrame >= TARGET_TEXT.length) {
+        clearInterval(decodeTimer);
+      }
+    }, 55);
+
+    let shockwaveStart = -1;
 
     let started = false;
     let musicAvailable = false;
@@ -271,6 +406,8 @@
     function startExperience() {
       if (started) return;
       started = true;
+      clearInterval(decodeTimer);
+      shockwaveStart = performance.now();
       startOverlay.classList.add('hidden');
       tryPlayMusic(true);
       state.reelZoom = true;
@@ -631,8 +768,34 @@
     function render(now) {
       if (!started) {
         ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
-        ctx.fillStyle = '#000';
+        // Deep subtle radial vignette backdrop
+        const bg = ctx.createRadialGradient(
+          state.width * 0.5, state.height * 0.5, 20,
+          state.width * 0.5, state.height * 0.5, Math.max(state.width, state.height) * 0.7
+        );
+        bg.addColorStop(0, '#121212');
+        bg.addColorStop(0.55, '#050505');
+        bg.addColorStop(1, '#000000');
+        ctx.fillStyle = bg;
         ctx.fillRect(0, 0, state.width, state.height);
+
+        // Drifting depth-of-field binary particles with subtle mouse/finger parallax
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (const s of introStars) {
+          s.y += s.vy * 0.016 * s.depth;
+          if (s.y > 1.06) {
+            s.y = -0.06;
+            s.x = Math.random();
+          }
+          const px = s.x * state.width - introPointer.x * 22 * s.depth;
+          const py = s.y * state.height - introPointer.y * 16 * s.depth;
+          const twinkle = 0.78 + Math.sin(now * 0.002 + s.x * 40) * 0.22;
+          ctx.font = `600 ${s.size * s.depth}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+          ctx.fillStyle = `rgba(255,255,255,${s.alpha * twinkle})`;
+          ctx.fillText(s.char, px, py);
+        }
+
         requestAnimationFrame(render);
         return;
       }
@@ -757,6 +920,26 @@
       }
 
       ctx.restore();
+
+      // Expanding light shockwave ring right after tapping to open
+      if (shockwaveStart > 0) {
+        const st = (now - shockwaveStart) / 850;
+        if (st < 1) {
+          const ease = 1 - Math.pow(1 - st, 3);
+          const maxR = Math.hypot(state.width, state.height) * 0.65;
+          ctx.save();
+          ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+          ctx.beginPath();
+          ctx.arc(state.width * 0.5, state.height * 0.5, 38 + ease * maxR, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(255,255,255,${(1 - st) * 0.55})`;
+          ctx.lineWidth = Math.max(0.5, (1 - st) * 3.5);
+          ctx.stroke();
+          ctx.restore();
+        } else {
+          shockwaveStart = -1;
+        }
+      }
+
       requestAnimationFrame(render);
     }
 
