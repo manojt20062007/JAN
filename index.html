@@ -1,0 +1,804 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Smile — Binary Digits</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      background: #000;
+      color: #e5e5e5;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: grab;
+    }
+
+    canvas:active {
+      cursor: grabbing;
+    }
+
+    .controls {
+      position: fixed;
+      left: 16px;
+      bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      background: rgba(12, 12, 12, 0.78);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      font-size: 12px;
+      z-index: 10;
+      transition: opacity 0.25s ease;
+    }
+
+    .controls.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    button,
+    label.btn {
+      background: #171717;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font: inherit;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    button:hover,
+    label.btn:hover {
+      background: #262626;
+      border-color: rgba(255, 255, 255, 0.45);
+    }
+
+    button.active {
+      background: #fff;
+      color: #000;
+      border-color: #fff;
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    .slider-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: #b5b5b5;
+    }
+
+    input[type="range"] {
+      width: 78px;
+      accent-color: #fff;
+      cursor: pointer;
+    }
+
+    .hint {
+      position: fixed;
+      top: 14px;
+      right: 16px;
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.35);
+      pointer-events: none;
+      letter-spacing: 0.03em;
+      transition: opacity 0.25s ease;
+    }
+
+    .hint.hidden {
+      opacity: 0;
+    }
+
+    .status {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      background: rgba(0, 0, 0, 0.85);
+      color: #e5e5e5;
+      font-size: 14px;
+      line-height: 1.6;
+      z-index: 15;
+    }
+
+    .status.visible {
+      display: flex;
+    }
+
+    .drop-overlay {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.72);
+      border: 2px dashed rgba(255, 255, 255, 0.5);
+      font-size: 18px;
+      letter-spacing: 0.06em;
+      z-index: 20;
+    }
+
+    .drop-overlay.visible {
+      display: flex;
+    }
+  </style>
+</head>
+
+<body>
+  <canvas id="scene"></canvas>
+
+  <div class="hint hidden" id="hint">H hides UI · Scroll to zoom · Drag to pan · R replays</div>
+
+  <div class="controls hidden" id="controls">
+    <label class="btn" for="upload">Upload Photo</label>
+    <input type="file" id="upload" accept="image/*" />
+    <button id="replayBtn">Replay</button>
+    <button id="modeBtn" class="active">0 / 1</button>
+    <button id="zoomBtn" class="active">Reel Zoom</button>
+    <button id="invertBtn">Invert</button>
+
+    <div class="slider-group">
+      <span>Size</span>
+      <input type="range" id="cellSize" min="2" max="10" step="0.25" value="2.5" />
+    </div>
+    <div class="slider-group">
+      <span>Contrast</span>
+      <input type="range" id="contrast" min="0.8" max="2.4" step="0.05" value="1.15" />
+    </div>
+    <div class="slider-group">
+      <span>Gamma</span>
+      <input type="range" id="gamma" min="0.55" max="1.8" step="0.05" value="0.88" />
+    </div>
+  </div>
+
+  <div class="status" id="status"></div>
+  <div class="drop-overlay" id="dropOverlay">DROP IMAGE TO RENDER AS 0 / 1</div>
+
+  <script type="module">
+    const canvas = document.getElementById('scene');
+    const ctx = canvas.getContext('2d', { alpha: false });
+
+    const uploadInput = document.getElementById('upload');
+    const replayBtn = document.getElementById('replayBtn');
+    const modeBtn = document.getElementById('modeBtn');
+    const zoomBtn = document.getElementById('zoomBtn');
+    const invertBtn = document.getElementById('invertBtn');
+    const cellSizeSlider = document.getElementById('cellSize');
+    const contrastSlider = document.getElementById('contrast');
+    const gammaSlider = document.getElementById('gamma');
+    const controlsEl = document.getElementById('controls');
+    const hintEl = document.getElementById('hint');
+    const statusEl = document.getElementById('status');
+    const dropOverlay = document.getElementById('dropOverlay');
+
+    const DEFAULT_IMAGE = 'friend.jpg';
+    const DIGITS_BINARY = '10';
+    const DIGITS_DECIMAL = '1742356908';
+
+    // Exact normalized focal targets measured on friend-cutout.png
+    const FACE_FOCUS = { x: 0.59, y: 0.36 }; // Full face & smile (mid-zoom)
+    const EYES_FOCUS = { x: 0.69, y: 0.30 }; // Midpoint between both eyes (tight zoom)
+
+    const state = {
+      width: 0,
+      height: 0,
+      dpr: Math.min(window.devicePixelRatio || 1, 2),
+      cellSize: Number(cellSizeSlider.value),
+      contrast: Number(contrastSlider.value),
+      gamma: Number(gammaSlider.value),
+      binaryMode: true,
+      invert: false,
+      reelZoom: true,
+      camX: 0,
+      camY: 0,
+      camZoom: 1,
+      isDragging: false,
+      dragStartX: 0,
+      dragStartY: 0,
+      dragCamX: 0,
+      dragCamY: 0,
+      animStart: 0,
+      sourceCanvas: null,
+      particles: [],
+      floaters: [],
+      portraitBounds: { x: 0, y: 0, w: 600, h: 600 },
+      bakedCanvas: null,
+      bakedCtx: null,
+      photoCanvas: null,
+      bakedScale: 2,
+      activeCount: 0
+    };
+
+    function showStatus(html) {
+      statusEl.innerHTML = html;
+      statusEl.classList.add('visible');
+    }
+
+    function hideStatus() {
+      statusEl.classList.remove('visible');
+    }
+
+    function resize() {
+      state.width = window.innerWidth;
+      state.height = window.innerHeight;
+      state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(state.width * state.dpr);
+      canvas.height = Math.round(state.height * state.dpr);
+      canvas.style.width = `${state.width}px`;
+      canvas.style.height = `${state.height}px`;
+      if (state.sourceCanvas) {
+        buildParticles();
+      }
+    }
+
+    function imageToCanvas(img) {
+      const maxDim = 1400;
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const off = document.createElement('canvas');
+      off.width = w;
+      off.height = h;
+      const g = off.getContext('2d');
+      g.drawImage(img, 0, 0, w, h);
+      return off;
+    }
+
+    function buildParticles() {
+      const src = state.sourceCanvas;
+      if (!src) return;
+
+      const cell = state.cellSize;
+      const fitScale = Math.min(
+        (state.width * 0.90) / src.width,
+        (state.height * 0.94) / src.height
+      );
+      const drawW = src.width * fitScale;
+      const drawH = src.height * fitScale;
+      const offsetX = (state.width - drawW) * 0.5;
+      const offsetY = (state.height - drawH) * 0.5;
+
+      state.portraitBounds = { x: offsetX, y: offsetY, w: drawW, h: drawH };
+
+      const cols = Math.max(1, Math.floor(drawW / cell));
+      const rows = Math.max(1, Math.floor(drawH / cell));
+
+      const sample = document.createElement('canvas');
+      sample.width = cols;
+      sample.height = rows;
+      const sg = sample.getContext('2d', { willReadFrequently: true });
+      sg.drawImage(src, 0, 0, cols, rows);
+
+      let data;
+      try {
+        data = sg.getImageData(0, 0, cols, rows).data;
+      } catch (err) {
+        showStatus(
+          'Browser blocked reading <b>friend-cutout.png</b> directly from <code>file://</code>.<br>' +
+          'Run <code>python -m http.server 8080</code> in this folder and open<br>' +
+          '<b>http://localhost:8080</b> — or drag &amp; drop the photo onto this window.'
+        );
+        return;
+      }
+
+      hideStatus();
+
+      const BUCKETS = 32;
+      // Convert to grayscale float array first for crisp local sharpening
+      const gray = new Float32Array(cols * rows);
+      for (let i = 0; i < cols * rows; i++) {
+        const idx = i * 4;
+        gray[i] = (0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]) / 255;
+      }
+
+      // Mild unsharp mask so eyes, lashes, eyebrows, and lips pop crisply
+      const sharp = new Float32Array(cols * rows);
+      const sharpAmount = 0.65;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const i = r * cols + c;
+          if (r === 0 || c === 0 || r === rows - 1 || c === cols - 1) {
+            sharp[i] = gray[i];
+            continue;
+          }
+          const avg = (
+            gray[i - 1] + gray[i + 1] +
+            gray[i - cols] + gray[i + cols]
+          ) * 0.25;
+          sharp[i] = Math.max(0, Math.min(1, gray[i] + (gray[i] - avg) * sharpAmount));
+        }
+      }
+
+      const particles = [];
+      for (let r = 0; r < rows; r++) {
+        const ny = r / rows;
+        for (let c = 0; c < cols; c++) {
+          const nx = c / cols;
+          let lum = sharp[r * cols + c];
+
+          // Gentle gamma lifts shadows so both eyes & hair details remain clear
+          lum = Math.pow(Math.max(0, Math.min(1, lum)), state.gamma);
+
+          // Balanced contrast keeps skin gradients smooth without crushing to black
+          lum = (lum - 0.5) * state.contrast + 0.5;
+          lum = Math.max(0, Math.min(1, lum));
+
+          // Very soft outer fade centered generously so BOTH eyes stay 100% clear
+          const dx = (nx - 0.62) / 0.85;
+          const dy = (ny - 0.33) / 0.78;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          const fade = Math.max(0.18, Math.min(1, 1.48 - dist * 0.52));
+          // Gently soften only the very bottom shirt
+          const bottomFade = ny > 0.64 ? Math.max(0.32, 1 - (ny - 0.64) * 1.55) : 1;
+          lum *= fade * bottomFade;
+
+          if (state.invert) lum = 1 - lum;
+          if (lum < 0.02) continue;
+
+          const tx = offsetX + c * cell + cell * 0.5;
+          const ty = offsetY + r * cell + cell * 0.5;
+
+          // Alternate 0 and 1 with slight luminance weighting so both digits show crisply
+          const bayer = (((r & 1) << 1) | (c & 1)) * 0.25 - 0.375;
+          const char = state.binaryMode
+            ? (lum + bayer * 0.18 > 0.42 ? '0' : '1')
+            : DIGITS_DECIMAL[Math.min(DIGITS_DECIMAL.length - 1, Math.floor(lum * DIGITS_DECIMAL.length))];
+
+          // Fast swirling left-to-right arrival matching the reel (0:02 - 0:04.5)
+          const startX = -Math.random() * state.width * 0.9 - 80 - (1 - nx) * 220;
+          const startY = ty + (Math.random() - 0.5) * state.height * 0.9;
+          const delay = 0.08 + (1 - nx) * 0.75 + Math.random() * 0.55;
+
+          particles.push({
+            tx, ty,
+            sx: startX, sy: startY,
+            swirl: (Math.random() - 0.5) * 110,
+            char,
+            lum,
+            delay,
+            duration: 1.05 + Math.random() * 0.55,
+            bucket: Math.min(BUCKETS - 1, Math.floor(lum * BUCKETS)),
+            settled: false
+          });
+        }
+      }
+
+      state.particles = particles;
+      state.activeCount = particles.length;
+
+      // High-res soft monochrome base image (eliminates harsh screen-door grid at 1x,
+      // then fades smoothly away as you zoom in so pure 0/1 digits take over!)
+      const photo = document.createElement('canvas');
+      photo.width = Math.max(1, Math.round(drawW));
+      photo.height = Math.max(1, Math.round(drawH));
+      const pctx = photo.getContext('2d');
+      pctx.drawImage(src, 0, 0, photo.width, photo.height);
+      const pImg = pctx.getImageData(0, 0, photo.width, photo.height);
+      const pd = pImg.data;
+      for (let r = 0; r < photo.height; r++) {
+        const ny = r / photo.height;
+        const bottomFade = ny > 0.64 ? Math.max(0.32, 1 - (ny - 0.64) * 1.55) : 1;
+        for (let c = 0; c < photo.width; c++) {
+          const nx = c / photo.width;
+          const i = (r * photo.width + c) * 4;
+          let lum = (0.299 * pd[i] + 0.587 * pd[i + 1] + 0.114 * pd[i + 2]) / 255;
+          lum = Math.pow(Math.max(0, Math.min(1, lum)), state.gamma);
+          lum = (lum - 0.5) * state.contrast + 0.5;
+          lum = Math.max(0, Math.min(1, lum));
+          const dx = (nx - 0.62) / 0.85;
+          const dy = (ny - 0.33) / 0.78;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          const fade = Math.max(0.18, Math.min(1, 1.48 - dist * 0.52));
+          lum *= fade * bottomFade;
+          if (state.invert) lum = 1 - lum;
+          const v = Math.round(lum * 255);
+          pd[i] = v;
+          pd[i + 1] = v;
+          pd[i + 2] = v;
+          pd[i + 3] = 255;
+        }
+      }
+      pctx.putImageData(pImg, 0, 0);
+      state.photoCanvas = photo;
+
+      // Offscreen high-res canvas: settled digits are stamped ONCE so the
+      // zoom renders with a single GPU drawImage() call at locked 60 FPS!
+      const bakeScale = Math.min(3, Math.max(2, state.dpr * 1.5));
+      state.bakedScale = bakeScale;
+      const baked = document.createElement('canvas');
+      baked.width = Math.max(1, Math.ceil(drawW * bakeScale));
+      baked.height = Math.max(1, Math.ceil(drawH * bakeScale));
+      const bctx = baked.getContext('2d');
+      bctx.setTransform(bakeScale, 0, 0, bakeScale, 0, 0);
+      bctx.font = `800 ${Math.max(2.5, cell * 1.38)}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+      bctx.textAlign = 'center';
+      bctx.textBaseline = 'middle';
+      state.bakedCanvas = baked;
+      state.bakedCtx = bctx;
+
+      // More ambient floating 0/1 digits drifting across the portrait (like the reel)
+      state.floaters = Array.from({ length: 48 }, (_, i) => ({
+        x: offsetX + Math.random() * drawW,
+        y: offsetY + Math.random() * drawH,
+        vx: (Math.random() - 0.5) * 14,
+        vy: -5 - Math.random() * 11,
+        char: state.binaryMode ? String(i % 2) : String(i % 10),
+        alpha: 0.2 + Math.random() * 0.42
+      }));
+
+      state.animStart = performance.now();
+    }
+
+    function easeOutCubic(t) {
+      return 1 - Math.pow(1 - t, 3);
+    }
+
+    function easeInOutCubic(t) {
+      return t < 0.5
+        ? 4 * t * t * t
+        : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    /**
+     * Exact requested zoom & movement curve, clamped so the zoomed portrait
+     * fills the entire viewport edge-to-edge with zero black side gaps:
+     *   0.0 - 6.8s : Dense 0/1 swarm reveal & full-portrait hold
+     *   6.8 - 11.2s: Smooth ease-in-out push toward face & smile (0.59, 0.36)
+     *  11.2 - 16.5s: Deep zoom locked on eyes midpoint (0.69, 0.30)
+     *  16.5s+      : Calm hold on her eyes with ultra-subtle breathing motion
+     */
+    function getReelCamera(elapsed) {
+      const b = state.portraitBounds;
+      const centerX = state.width * 0.5;
+      const centerY = state.height * 0.5;
+
+      const faceX = b.x + b.w * FACE_FOCUS.x;
+      const faceY = b.y + b.h * FACE_FOCUS.y;
+
+      const eyesX = b.x + b.w * EYES_FOCUS.x;
+      const eyesY = b.y + b.h * EYES_FOCUS.y;
+
+      // Minimum zoom required for the portrait to completely cover the whole screen
+      const coverZoom = Math.max(state.width / b.w, state.height / b.h);
+      const midZoom = Math.max(1.85, coverZoom);
+      const eyeZoom = Math.max(3.65, coverZoom * 1.15);
+
+      let zoom = 1;
+      let targetX = centerX;
+      let targetY = centerY;
+
+      if (elapsed < 6.8) {
+        zoom = 1;
+        targetX = centerX;
+        targetY = centerY;
+      } else if (elapsed < 11.2) {
+        const t = easeInOutCubic((elapsed - 6.8) / 4.4);
+        zoom = lerp(1, midZoom, t);
+        targetX = lerp(centerX, faceX, t);
+        targetY = lerp(centerY, faceY, t);
+      } else if (elapsed < 16.5) {
+        const t = easeInOutCubic((elapsed - 11.2) / 5.3);
+        zoom = lerp(midZoom, eyeZoom, t);
+        targetX = lerp(faceX, eyesX, t);
+        targetY = lerp(faceY, eyesY, t);
+      } else {
+        const holdT = elapsed - 16.5;
+        zoom = eyeZoom + Math.sin(holdT * 0.45) * 0.08;
+        targetX = eyesX + Math.sin(holdT * 0.35) * 4;
+        targetY = eyesY + Math.cos(holdT * 0.3) * 3;
+      }
+
+      // Compute translation so `targetX, targetY` lands at screen center
+      let camX = (centerX - targetX) * zoom;
+      let camY = (centerY - targetY) * zoom;
+
+      // Clamp camera so the zoomed image never pulls away from any screen edge
+      const scaledW = b.w * zoom;
+      const scaledH = b.h * zoom;
+      if (scaledW > state.width) {
+        const maxCamX = (scaledW - state.width) * 0.5;
+        camX = Math.max(-maxCamX, Math.min(maxCamX, camX));
+      } else {
+        camX = 0;
+      }
+      if (scaledH > state.height) {
+        const maxCamY = (scaledH - state.height) * 0.5;
+        camY = Math.max(-maxCamY, Math.min(maxCamY, camY));
+      } else {
+        camY = 0;
+      }
+
+      return { zoom, camX, camY };
+    }
+
+    function render(now) {
+      const elapsed = (now - state.animStart) / 1000;
+
+      ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, state.width, state.height);
+
+      let zoom = state.camZoom;
+      let camX = state.camX;
+      let camY = state.camY;
+
+      if (state.reelZoom) {
+        const cam = getReelCamera(elapsed);
+        zoom = cam.zoom;
+        camX = cam.camX;
+        camY = cam.camY;
+      }
+
+      ctx.save();
+      ctx.translate(state.width * 0.5 + camX, state.height * 0.5 + camY);
+      ctx.scale(zoom, zoom);
+      ctx.translate(-state.width * 0.5, -state.height * 0.5);
+
+      const fontSize = Math.max(2.5, state.cellSize * 1.38);
+      const bounds = state.portraitBounds;
+      const BUCKETS = 32;
+
+      // Subtle monochrome base fills gaps between 0/1 at 1x for crystal clarity,
+      // then fades down as you zoom into the eyes so individual 0/1 digits dominate
+      if (state.photoCanvas && elapsed > 1.4) {
+        const reveal = Math.min(1, (elapsed - 1.4) / 1.4);
+        const zoomFade = Math.max(0.08, Math.min(1, 1.35 - (zoom - 1) * 0.42));
+        ctx.save();
+        ctx.globalAlpha = 0.42 * reveal * zoomFade;
+        ctx.drawImage(state.photoCanvas, bounds.x, bounds.y, bounds.w, bounds.h);
+        ctx.restore();
+      }
+
+      // Draw already-baked settled 0/1 digits in ONE GPU call (locked 60 FPS)
+      if (state.bakedCanvas) {
+        ctx.drawImage(state.bakedCanvas, bounds.x, bounds.y, bounds.w, bounds.h);
+      }
+
+      // Only iterate & draw particles that haven't settled yet
+      if (state.activeCount > 0) {
+        ctx.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        const bctx = state.bakedCtx;
+        const movingBuckets = Array.from({ length: BUCKETS }, () => []);
+        const newlySettled = Array.from({ length: BUCKETS }, () => []);
+        let remaining = 0;
+
+        for (let i = 0; i < state.particles.length; i++) {
+          const p = state.particles[i];
+          if (p.settled) continue;
+
+          const t = (elapsed - p.delay) / p.duration;
+          if (t <= 0) {
+            remaining++;
+            continue;
+          }
+
+          if (t >= 1) {
+            p.settled = true;
+            newlySettled[p.bucket].push(p.char, p.tx - bounds.x, p.ty - bounds.y);
+          } else {
+            remaining++;
+            const e = easeOutCubic(t);
+            const wave = Math.sin(e * Math.PI) * p.swirl;
+            const x = p.sx + (p.tx - p.sx) * e;
+            const y = p.sy + (p.ty - p.sy) * e + wave;
+            movingBuckets[p.bucket].push(p.char, x, y);
+          }
+        }
+
+        // Stamp newly settled digits onto the high-res offscreen canvas once
+        if (bctx) {
+          for (let b = 0; b < BUCKETS; b++) {
+            const list = newlySettled[b];
+            if (!list.length) continue;
+            const v = Math.round(((b + 0.5) / BUCKETS) * 255);
+            bctx.fillStyle = `rgb(${v},${v},${v})`;
+            for (let j = 0; j < list.length; j += 3) {
+              bctx.fillText(list[j], list[j + 1], list[j + 2]);
+            }
+          }
+        }
+
+        // Draw still-moving particles batched by brightness bucket
+        for (let b = 0; b < BUCKETS; b++) {
+          const list = movingBuckets[b];
+          if (!list.length) continue;
+          const v = Math.round(((b + 0.5) / BUCKETS) * 255);
+          ctx.fillStyle = `rgb(${v},${v},${v})`;
+          for (let j = 0; j < list.length; j += 3) {
+            ctx.fillText(list[j], list[j + 1], list[j + 2]);
+          }
+        }
+
+        state.activeCount = remaining;
+      }
+
+      if (elapsed > 2.2) {
+        ctx.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const b = state.portraitBounds;
+        for (const f of state.floaters) {
+          f.x += f.vx * 0.016;
+          f.y += f.vy * 0.016;
+          if (f.y < b.y) f.y = b.y + b.h;
+          if (f.x < b.x) f.x = b.x + b.w;
+          if (f.x > b.x + b.w) f.x = b.x;
+          ctx.fillStyle = `rgba(255,255,255,${f.alpha})`;
+          ctx.fillText(f.char, f.x, f.y);
+        }
+      }
+
+      ctx.restore();
+      requestAnimationFrame(render);
+    }
+
+    function loadImageFile(file) {
+      if (!file || !file.type.startsWith('image/')) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          state.sourceCanvas = imageToCanvas(img);
+          state.camX = 0;
+          state.camY = 0;
+          state.camZoom = 1;
+          buildParticles();
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function loadDefaultImage() {
+      const img = new Image();
+      img.onload = () => {
+        state.sourceCanvas = imageToCanvas(img);
+        buildParticles();
+      };
+      img.onerror = () => {
+        showStatus(
+          `Could not load <b>${DEFAULT_IMAGE}</b>.<br>` +
+          'Drag &amp; drop an image onto this window or click <b>Upload Photo</b>.'
+        );
+      };
+      img.src = DEFAULT_IMAGE;
+    }
+
+    // Controls
+    uploadInput.addEventListener('change', (e) => loadImageFile(e.target.files[0]));
+    replayBtn.addEventListener('click', () => {
+      state.reelZoom = true;
+      zoomBtn.classList.add('active');
+      buildParticles();
+    });
+    modeBtn.addEventListener('click', () => {
+      state.binaryMode = !state.binaryMode;
+      modeBtn.classList.toggle('active', state.binaryMode);
+      modeBtn.textContent = state.binaryMode ? '0 / 1' : '0–9';
+      buildParticles();
+    });
+    zoomBtn.addEventListener('click', () => {
+      state.reelZoom = !state.reelZoom;
+      zoomBtn.classList.toggle('active', state.reelZoom);
+      if (state.reelZoom) {
+        state.animStart = performance.now();
+      } else {
+        state.camX = 0;
+        state.camY = 0;
+        state.camZoom = 1;
+      }
+    });
+    invertBtn.addEventListener('click', () => {
+      state.invert = !state.invert;
+      invertBtn.classList.toggle('active', state.invert);
+      buildParticles();
+    });
+    cellSizeSlider.addEventListener('input', () => {
+      state.cellSize = Number(cellSizeSlider.value);
+      buildParticles();
+    });
+    contrastSlider.addEventListener('input', () => {
+      state.contrast = Number(contrastSlider.value);
+      buildParticles();
+    });
+    gammaSlider.addEventListener('input', () => {
+      state.gamma = Number(gammaSlider.value);
+      buildParticles();
+    });
+
+    // Keyboard shortcuts: H hides UI, R replays
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      if (k === 'h') {
+        controlsEl.classList.toggle('hidden');
+        hintEl.classList.toggle('hidden');
+      } else if (k === 'r') {
+        state.reelZoom = true;
+        zoomBtn.classList.add('active');
+        buildParticles();
+      }
+    });
+
+    // Manual pan & scroll zoom
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      state.reelZoom = false;
+      zoomBtn.classList.remove('active');
+      const factor = e.deltaY < 0 ? 1.12 : 0.89;
+      state.camZoom = Math.max(0.5, Math.min(8, state.camZoom * factor));
+    }, { passive: false });
+
+    canvas.addEventListener('pointerdown', (e) => {
+      state.isDragging = true;
+      state.reelZoom = false;
+      zoomBtn.classList.remove('active');
+      state.dragStartX = e.clientX;
+      state.dragStartY = e.clientY;
+      state.dragCamX = state.camX;
+      state.dragCamY = state.camY;
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!state.isDragging) return;
+      state.camX = state.dragCamX + (e.clientX - state.dragStartX);
+      state.camY = state.dragCamY + (e.clientY - state.dragStartY);
+    });
+    canvas.addEventListener('pointerup', () => { state.isDragging = false; });
+
+    // Drag & drop images onto window
+    window.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropOverlay.classList.add('visible');
+    });
+    window.addEventListener('dragleave', (e) => {
+      if (e.relatedTarget === null) dropOverlay.classList.remove('visible');
+    });
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropOverlay.classList.remove('visible');
+      loadImageFile(e.dataTransfer.files[0]);
+    });
+
+    window.addEventListener('resize', resize);
+
+    resize();
+    loadDefaultImage();
+    requestAnimationFrame(render);
+  </script>
+</body>
+
+</html>
